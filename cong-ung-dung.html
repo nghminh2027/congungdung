@@ -133,7 +133,8 @@ header{padding-inline:max(20px,calc(50% - 700px))}
 <form id="form">
 <label>Tải web app (.html), có thể chọn nhiều file<input type="file" id="app" accept=".html,.htm" multiple></label>
 <label>Tên ứng dụng<input name="name"></label>
-<label>Nhóm mục đích (gõ tên mới hoặc chọn)<input name="group" list="groups" placeholder="Để trống sẽ xếp vào Khác"></label><datalist id="groups"></datalist>
+<label>Nhóm mục đích<select name="group"></select></label>
+<p style="display:flex;gap:8px;margin:-4px 0 12px"><button type="button" class="s" id="gAdd">+ Thêm nhóm mới</button><button type="button" class="s" id="gEdit">✏️ Sửa tên nhóm đang chọn</button></p>
 <label>Đường dẫn<input name="url" placeholder="https://… hoặc ten-file.html"></label>
 <label>Biểu tượng (emoji)<input name="icon" maxlength="4" placeholder="📁"></label>
 <div id="sug" aria-live="polite"></div>
@@ -160,7 +161,6 @@ function render(){
  const groups=[...new Set(apps.map(a=>a.group))].sort((a,b)=>a.localeCompare(b,'vi'));
  const cur=groups.includes($('#filter').value)?$('#filter').value:'';
  $('#filter').innerHTML='<option value="">Tất cả mục đích</option>'+groups.map(g=>`<option${g===cur?' selected':''}>${esc(g)}</option>`).join('');
- $('#groups').innerHTML=groups.map(g=>`<option value="${esc(g)}">`).join('');
  const kw=$('#q').value.toLowerCase();
  $('#list').innerHTML=groups.filter(g=>!cur||g===cur).map(g=>{
   const cards=apps.map((a,i)=>[a,i]).filter(([a])=>a.group===g&&(a.name+' '+a.group+' '+a.note).toLowerCase().includes(kw)).map(([a,i])=>`<div class="card${picked.has(a)?' on':''}" style="--h:${[...g].reduce((n,c)=>n+c.charCodeAt(0)*7,0)%360}"><label class="pick">Chọn<input type="checkbox" data-pick="${i}"${picked.has(a)?' checked':''}></label><a href="${esc(fix(a.url))}" data-app><span class="icon">${esc(a.icon||'📁')}</span><strong>${esc(a.name)}</strong>${esc(a.note)}</a><div class="tools"><button class="s" data-edit="${i}">Sửa</button><button class="s" data-del="${i}">Xóa</button></div></div>`).join('');
@@ -282,9 +282,25 @@ $('#ais').onclick=e=>{
  if(i!==undefined&&confirm('Xóa '+ais[i][0]+' khỏi danh sách?')){ais.splice(+i,1);saveAI();drawAI()}
 };
 drawAI();
+const extraGroups=new Set();
+function fillGroups(sel=''){
+ const list=[...new Set([...apps.map(a=>a.group),...extraGroups,...RULES.map(r=>r[1]),'Khác'])].sort((a,b)=>a.localeCompare(b,'vi'));
+ $('#form').elements.group.innerHTML='<option value="">Chọn nhóm (để trống = Khác)</option>'+list.map(g=>`<option${g===sel?' selected':''}>${esc(g)}</option>`).join('');
+}
+$('#gAdd').onclick=()=>{
+ const n=prompt('Tên nhóm mới:')?.trim();if(!n)return;
+ extraGroups.add(n);fillGroups(n);
+};
+$('#gEdit').onclick=()=>{
+ const old=$('#form').elements.group.value;
+ if(!old)return alert('Hãy chọn nhóm cần sửa trước.');
+ const n=prompt('Tên mới cho nhóm "'+old+'":',old)?.trim();if(!n||n===old)return;
+ apps.forEach(a=>{if(a.group===old)a.group=n});
+ extraGroups.delete(old);extraGroups.add(n);save();render();fillGroups(n);
+};
 function openForm(i){
  auto={icon:'',group:''};showSug([]);
- editing=i;const f=$('#form');f.reset();
+ editing=i;const f=$('#form');f.reset();fillGroups(apps[i]?.group);
  if(i>=0)for(const k of ['name','group','url','icon','note'])f.elements[k].value=apps[i][k]||'';
  $('#dlg').showModal();
 }
