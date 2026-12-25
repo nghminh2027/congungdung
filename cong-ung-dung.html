@@ -132,9 +132,9 @@ header{padding-inline:max(20px,calc(50% - 700px))}
 <dialog id="dlg">
 <form id="form">
 <label>Tải web app (.html), có thể chọn nhiều file<input type="file" id="app" accept=".html,.htm" multiple></label>
-<label>Tên ứng dụng *<input name="name" required></label>
-<label>Nhóm mục đích *<input name="group" list="groups" required placeholder="Ví dụ: Hành chính, Tài chính"></label><datalist id="groups"></datalist>
-<label>Đường dẫn *<input name="url" required placeholder="https://… hoặc ten-file.html"></label>
+<label>Tên ứng dụng<input name="name"></label>
+<label>Nhóm mục đích (gõ tên mới hoặc chọn)<input name="group" list="groups" placeholder="Để trống sẽ xếp vào Khác"></label><datalist id="groups"></datalist>
+<label>Đường dẫn<input name="url" placeholder="https://… hoặc ten-file.html"></label>
 <label>Biểu tượng (emoji)<input name="icon" maxlength="4" placeholder="📁"></label>
 <div id="sug" aria-live="polite"></div>
 <label>Mô tả ngắn<input name="note"></label>
@@ -153,7 +153,7 @@ function fix(u){
  u=String(u).trim().replace(/^"|"$/g,'');
  if(/^[a-z]:[\\/]/i.test(u))return 'file:///'+u.replace(/\\/g,'/');
  if(/^www\./i.test(u))return 'https://'+u;
- return /^\s*(javascript|data|vbscript):/i.test(u)?'#':u;
+ return !u||/^\s*(javascript|data|vbscript):/i.test(u)?'#':u;
 }
 function render(){
  bar();side();
@@ -164,7 +164,7 @@ function render(){
  const kw=$('#q').value.toLowerCase();
  $('#list').innerHTML=groups.filter(g=>!cur||g===cur).map(g=>{
   const cards=apps.map((a,i)=>[a,i]).filter(([a])=>a.group===g&&(a.name+' '+a.group+' '+a.note).toLowerCase().includes(kw)).map(([a,i])=>`<div class="card${picked.has(a)?' on':''}" style="--h:${[...g].reduce((n,c)=>n+c.charCodeAt(0)*7,0)%360}"><label class="pick">Chọn<input type="checkbox" data-pick="${i}"${picked.has(a)?' checked':''}></label><a href="${esc(fix(a.url))}" data-app><span class="icon">${esc(a.icon||'📁')}</span><strong>${esc(a.name)}</strong>${esc(a.note)}</a><div class="tools"><button class="s" data-edit="${i}">Sửa</button><button class="s" data-del="${i}">Xóa</button></div></div>`).join('');
-  return cards?`<h2>${esc(g)}</h2><div class="grid">${cards}</div>`:'';
+  return cards?`<h2>${esc(g)}<button type="button" class="s" data-ren="${esc(g)}">Sửa tên nhóm</button></h2><div class="grid">${cards}</div>`:'';
  }).join('')||'<p>Không có thẻ nào phù hợp. Bấm “Thêm thẻ” để tạo mới.</p>';
 }
 /* [emoji, nhóm, từ khóa không dấu] */
@@ -291,13 +291,17 @@ function openForm(i){
 $('#form').onsubmit=e=>{
  e.preventDefault();
  const a=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v.trim()]));
- if(!a.name||!a.group||!a.url)return alert('Hãy nhập tên, nhóm và đường dẫn.');
+ a.name=a.name||'Chưa đặt tên';a.group=a.group||'Khác';
  editing>=0?apps[editing]=a:apps.push(a);
  save();$('#dlg').close();render();
 };
 $('#list').onclick=e=>{
  const d=e.target.dataset;
  if(d.edit)openForm(+d.edit);
+ if(d.ren!==undefined){
+  const n=prompt('Tên mới cho nhóm:',d.ren)?.trim();
+  if(n&&n!==d.ren){apps.forEach(a=>{if(a.group===d.ren)a.group=n});if($('#filter').value===d.ren)$('#filter').value='';save();render()}
+ }
  if(d.del&&confirm('Xóa thẻ “'+apps[d.del].name+'”?')){apps.splice(+d.del,1);save();render()}
 };
 $('#list').onchange=e=>{
@@ -341,7 +345,7 @@ $('#restore').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{
  try{
   const data=JSON.parse(await e.target.files[0].text()), x=Array.isArray(data)?data:data.apps;
-  if(!Array.isArray(x)||!x.every(a=>a&&a.name&&a.group&&a.url))throw 0;
+  if(!Array.isArray(x)||!x.every(a=>a&&a.name&&a.group))throw 0;
   if(confirm('Thay toàn bộ thẻ hiện tại bằng file này?')){apps=x.map(a=>({note:'',...a}));save();render();if(Array.isArray(data.ais)){ais=data.ais.filter(a=>Array.isArray(a)&&a[0]&&a[1]).map(a=>[String(a[0]),String(a[1])]);saveAI();drawAI()}}
  }catch(err){alert('File sao lưu không hợp lệ.')}
  e.target.value='';
@@ -358,7 +362,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('a[data-app]');
  if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;
  const url=a.getAttribute('href');
- if(url==='#')return;
+ if(url==='#'){e.preventDefault();return alert('Thẻ này chưa có đường dẫn. Bấm Sửa để thêm.')}
  /* trang trên mạng: mở ở thẻ riêng mang tên cố định, giữ nguyên trang cổng */
  if(/^https?:/i.test(url)){a.target='web_'+url.split('/')[2];return}
  e.preventDefault();location.hash='app='+encodeURIComponent(url);
