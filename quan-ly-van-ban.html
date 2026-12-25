@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sổ Văn Thư – Quản lý văn bản</title>
+<style>
+:root{--n:#1f3d68;--b:#2f86c9;--c:#e8705a;--g:#1f9d74;--bg:#f7f5f1;--line:#c9d6e5}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:#1c2b40;display:flex;flex-direction:column;min-height:100vh}
+header{background:var(--n);color:#fff;display:flex;gap:10px;padding:10px 16px;align-items:center;flex-wrap:wrap}
+header b{width:200px}header input{flex:1;min-width:140px}
+#wrap{display:flex;flex:1}
+nav{background:var(--n);width:190px;padding:10px;display:flex;flex-direction:column;gap:6px}
+nav button{background:none;border:1px solid #ffffff55;color:#fff}
+nav button.on{background:var(--b)}
+main{flex:1;padding:16px;min-width:0}
+footer{padding:6px 16px;background:#e6eef7;font-size:12px}
+h2{margin:0;color:var(--n);font-size:19px}
+button{font:inherit;cursor:pointer;border:0;border-radius:3px;padding:7px 14px;background:var(--n);color:#fff}
+button.b{background:var(--b)}button.c{background:var(--c)}button.g{background:var(--g)}
+input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:3px;background:#fff;color:inherit;max-width:100%}
+:focus-visible{outline:2px solid #f0a020}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.bar h2{margin-right:auto}
+.scroll{overflow-x:auto;border:1px solid var(--line);background:#fff}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid #e8edf3}
+th{cursor:pointer;background:#eef3f9}
+td.w{white-space:normal;min-width:200px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.card{border:1px solid var(--line);background:#fff;padding:12px 14px;cursor:pointer}
+.card strong{display:block;font-size:28px}
+.late{background:#fdeceb;color:#b3261e}
+dialog{border:0;border-radius:6px;padding:18px;width:min(620px,94vw);box-shadow:0 8px 40px #0005}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:3px}
+.form .full{grid-column:1/-1}
+#msg{color:#b3261e;margin:8px 0}
+@media(max-width:700px){#wrap{flex-direction:column}nav{width:auto;flex-direction:row;overflow-x:auto;white-space:nowrap}.form{grid-template-columns:1fr}header b{width:100%}}
+@media print{header,nav,footer,button{display:none}}
+</style>
+</head>
+<body>
+<header><b>Sổ Văn Thư<br><small>Hệ thống quản lý văn bản</small></b>
+<input id="q" placeholder="Tìm nhanh toàn hệ thống" aria-label="Tìm nhanh"><button class="b" id="find">Tìm kiếm</button></header>
+<div id="wrap"><nav id="nav"></nav><main id="main"></main></div>
+<footer id="foot">Sẵn sàng</footer>
+<dialog id="dlg"></dialog>
+<script>
+const KEY='sovanthu_v1', ST=['Mới','Đang xử lý','Chờ phản hồi','Hoàn thành'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA');
+const vn=d=>d?d.split('-').reverse().join('-'):'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function seed(){
+ const names=['Yêu cầu cung cấp hồ sơ nghiệm thu','Báo cáo đánh giá chất lượng quý III','Đề nghị phê duyệt kế hoạch mua sắm','Thông báo lịch họp kiểm soát tiến độ','Kế hoạch đào tạo an toàn nội bộ','Yêu cầu bổ sung tài liệu thanh toán','Biên bản xác nhận hoàn thành nhiệm vụ','Công văn đề nghị rà soát hợp đồng','Phiếu bàn giao hồ sơ lưu trữ','Báo cáo tổng hợp kết quả thực hiện'];
+ const docs=names.map((t,i)=>({id:'d'+i,dir:i<6?'in':'out',so:String(i+1).padStart(3,'0')+'/DEMO',trich:t,book:i<6?'Sổ văn bản đến':'Sổ văn bản đi',year:'2026',party:'Đơn vị mẫu',issued:'2026-09-'+(20+i%10),arrived:'2026-09-'+(20+i%10),status:ST[[0,1,2,3,1,0,3,2,1,3][i]],files:[]}));
+ const tasks=[0,1,2,3,4,8].map((d,i)=>({id:'t'+i,doc:'d'+d,user:'Nhân viên '+(i+1),due:'2026-10-'+(12+i),progress:[0,25,45,100,70,80][i],status:ST[[0,1,2,3,1,1][i]],result:'',hist:[]}));
+ return {docs,tasks,dossiers:[],books:['Sổ văn bản đến','Sổ văn bản đi'],users:[1,2,3,4,5,6].map(i=>'Nhân viên '+i)};
+}
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))||seed()}catch(e){db=seed();alert('Không đọc được dữ liệu đã lưu, đang dùng dữ liệu mẫu.')}
+function save(msg){
+ try{localStorage.setItem(KEY,JSON.stringify(db));$('#foot').textContent=msg||'Đã lưu';return true}
+ catch(e){alert('Không lưu được: bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất file sao lưu.');return false}
+}
+
+const PAGES={home:'Tổng quan',in:'Văn bản đến',out:'Văn bản đi',task:'Công việc',dos:'Hồ sơ',book:'Sổ đăng ký',rep:'Báo cáo',set:'Thiết lập'};
+let page='home', pg=1, sort=['',1], F={year:'',book:'',status:'',kw:''};
+const live=a=>a.filter(x=>!x.del);
+const find=(list,id)=>db[list].find(x=>x.id===id);
+const taskName=t=>[t.title,docName(t.doc)].filter(Boolean).join(' | ');
+const isLate=t=>t.status!==ST[3]&&t.due<today();
+const docName=id=>{const d=find('docs',id);return d?d.so+' – '+d.trich:''};
+function go(p){page=p;pg=1;sort=['',1];F={year:'',book:'',status:'',kw:''};render()}
+
+const opt=(a,v,all)=>(all?`<option value="">${all}</option>`:'')+a.map(o=>{const[k,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`}).join('');
+const btn=(label,act,id='',cls='')=>`<button class="${cls}" data-a="${act}" data-id="${esc(id)}">${label}</button>`;
+
+/* cols: [tiêu đề, hàm lấy giá trị, class] */
+function table(rows,cols,actions){
+ if(sort[0]!==''){const f=cols[sort[0]][1];rows=[...rows].sort((a,b)=>String(f(a)).localeCompare(String(f(b)),'vi',{numeric:true})*sort[1])}
+ const max=Math.max(1,Math.ceil(rows.length/10));pg=Math.min(pg,max);
+ const body=rows.slice((pg-1)*10,pg*10).map(r=>`<tr class="${r.due&&isLate(r)?'late':''}">${cols.map(c=>`<td class="${c[2]||''}">${esc(c[3]?c[3](c[1](r)):c[1](r))}</td>`).join('')}<td>${actions(r)}</td></tr>`).join('');
+ return `<div class="scroll"><table><tr>${cols.map((c,i)=>`<th data-s="${i}">${c[0]} ↕</th>`).join('')}<th>Thao tác</th></tr>${body||`<tr><td colspan="9">Chưa có dữ liệu. Hãy thêm mới hoặc bỏ bộ lọc.</td></tr>`}</table></div>
+ <div class="bar" style="margin-top:10px"><span style="margin-right:auto">Trang ${pg}/${max}, ${rows.length} bản ghi</span>${btn('Trước','prev')}${btn('Sau','next')}</div>`;
+}
+const head=(title,add)=>`<div class="bar"><h2>${title}</h2>${add?btn('Thêm mới',add,'','c'):''}</div>`;
+
+function render(){
+ $('#nav').innerHTML=Object.entries(PAGES).map(([k,v])=>btn(v,'go',k,k===page?'on':'')).join('');
+ const docs=live(db.docs), tasks=live(db.tasks);let h='';
+ if(page==='home'){
+  const card=(l,n,p,c='')=>`<div class="card ${c}" data-a="go" data-id="${p}">${l}<strong>${n}</strong></div>`;
+  h=head('Tổng quan')+`<div class="cards">${card('Tổng văn bản đến',docs.filter(d=>d.dir==='in').length,'in')}${card('Tổng văn bản đi',docs.filter(d=>d.dir==='out').length,'out')}${card('Chờ xử lý',docs.filter(d=>d.status!==ST[3]).length,'rep')}${card('Công việc quá hạn',tasks.filter(isLate).length,'task','late')}${card('Văn bản hoàn thành',docs.filter(d=>d.status===ST[3]).length,'rep')}</div>`;
+ }else if(page==='in'||page==='out'){
+  const rows=docs.filter(d=>d.dir===page&&(!F.year||d.year===F.year)&&(!F.book||d.book===F.book)&&(!F.status||d.status===F.status)&&(d.so+' '+d.trich+' '+d.party).toLowerCase().includes(F.kw.toLowerCase()));
+  h=head('Quản lý '+PAGES[page].toLowerCase(),'addDoc')+`<div class="bar">
+  <select data-f="year" aria-label="Năm">${opt([...new Set(docs.map(d=>d.year))],F.year,'Mọi năm')}</select>
+  <select data-f="book" aria-label="Sổ">${opt(db.books,F.book,'Mọi sổ')}</select>
+  <select data-f="status" aria-label="Trạng thái">${opt(ST,F.status,'Mọi trạng thái')}</select>
+  <input data-f="kw" value="${esc(F.kw)}" placeholder="Từ khóa, rồi Enter">${btn('Làm mới','go',page)}</div>`+
+  table(rows,[['Số / ký hiệu',d=>d.so],['Trích yếu',d=>d.trich,'w'],['Trạng thái',d=>d.status],['Ngày',d=>d.issued,'',vn]],d=>btn('Sửa','editDoc',d.id,'b')+' '+btn(`Tệp (${d.files.length})`,'files',d.id)+' '+btn('Giao việc','assign',d.id,'g')+' '+btn('Xóa','delDoc',d.id,'c'));
+ }else if(page==='task'){
+  h=head('Theo dõi công việc','addTask')+table(tasks,[['Công việc / văn bản',taskName,'w'],['Người xử lý',t=>t.user],['Hạn xử lý',t=>t.due,'',vn],['Trạng thái',t=>t.status],['Tiến độ (%)',t=>t.progress]],t=>btn('Sửa','editTask',t.id,'b')+' '+btn('Hoàn thành','done',t.id,'g')+' '+btn('Xóa','delTask',t.id,'c'));
+ }else if(page==='dos'){
+  h=head('Hồ sơ','addDos')+table(live(db.dossiers),[['Mã hồ sơ',x=>x.code],['Tên hồ sơ',x=>x.name,'w'],['Văn bản liên kết',x=>x.docs.map(docName).join('; '),'w']],x=>btn('Sửa','editDos',x.id,'b')+' '+btn('Xóa','delDos',x.id,'c'));
+ }else if(page==='book'){
+  h=head('Sổ đăng ký','addBook')+table(db.books.map(n=>({id:n,n})),[['Tên sổ',x=>x.n],['Số văn bản',x=>docs.filter(d=>d.book===x.n).length]],x=>btn('Xóa','delBook',x.id,'c'));
+ }else if(page==='rep'){
+  const rows=ST.map(s=>({id:s,s}));
+  h=head('Báo cáo theo trạng thái')+`<div class="bar">${btn('Xuất CSV văn bản','csv','','g')}${btn('In báo cáo','print')}</div>`+table(rows,[['Trạng thái',r=>r.s],['Văn bản đến',r=>docs.filter(d=>d.dir==='in'&&d.status===r.s).length],['Văn bản đi',r=>docs.filter(d=>d.dir==='out'&&d.status===r.s).length],['Công việc',r=>tasks.filter(t=>t.status===r.s).length]],()=>'');
+ }else{
+  const gone=['docs','tasks','dossiers'].flatMap(l=>db[l].filter(x=>x.del).map(x=>({id:l+'|'+x.id,n:x.so||x.name||taskName(x)+' ('+x.user+')'})));
+  h=head('Thiết lập')+`<p>Người xử lý (mỗi dòng một tên)</p><textarea id="users" rows="6">${esc(db.users.join('\n'))}</textarea>
+  <div class="bar">${btn('Lưu danh sách','users','','b')}${btn('Sao lưu JSON','backup','','g')}${btn('Lưu lên Google','gsave','','b')}${btn('Lấy từ Google','gload','','b')}<label>Khôi phục từ file <input type="file" id="imp" accept=".json"></label>${btn('Xóa toàn bộ dữ liệu','wipe','','c')}</div><h2>Đã xóa mềm</h2>`+table(gone,[['Bản ghi',x=>x.n,'w']],x=>btn('Khôi phục','restore',x.id,'g'));
+ }
+ $('#main').innerHTML=h;
+}
+
+/* field: [khóa, nhãn, kiểu, lựa chọn, bắt buộc] */
+function form(title,fields,data,onSave){
+ const d=$('#dlg');
+ d.innerHTML=`<form novalidate><h2>${title}</h2><div class="form">${fields.map(([k,l,type,o,req])=>{
+  const v=data[k]??'', a=`name="${k}"`;
+  const el=type==='combo'?`<input ${a} list="dl-${k}" value="${esc(v)}" placeholder="Gõ tên mới hoặc chọn"><datalist id="dl-${k}">${opt(o,'')}</datalist>`:type==='select'?`<select ${a}>${opt(o,v,'Chọn…')}</select>`:type==='multi'?`<select ${a} multiple size="6">${o.map(([i,n])=>`<option value="${esc(i)}"${(v||[]).includes(i)?' selected':''}>${esc(n)}</option>`).join('')}</select>`:type==='area'?`<textarea ${a} rows="3">${esc(v)}</textarea>`:`<input ${a} type="${type}" value="${esc(v)}">`;
+  return `<label class="${type==='area'||type==='multi'?'full':''}">${l}${req?' *':''}${el}</label>`}).join('')}</div>
+  <div id="msg" role="alert"></div><div class="bar"><button class="b">Lưu</button><button type="button" data-a="close">Hủy</button></div></form>`;
+ d.querySelector('form').onsubmit=e=>{
+  e.preventDefault();const out={};
+  for(const [k,l,type,,req] of fields){
+   const el=e.target.elements[k];
+   out[k]=type==='multi'?[...el.selectedOptions].map(o=>o.value):el.value.trim();
+   if(req&&!out[k].length)return $('#msg').textContent='Vui lòng nhập: '+l;
+  }
+  const err=onSave(out);
+  if(err)return $('#msg').textContent=err;
+  save();d.close();render();
+ };
+ d.showModal();
+}
+function upsert(list,old,val){old.id?Object.assign(find(list,old.id),val):db[list].push({id:uid(),...val})}
+
+function docForm(x){
+ const dir=x.dir||page;
+ form(x.id?'Sửa văn bản':'Thêm văn bản',[['so','Số / ký hiệu','text',0,1],['book','Sổ đăng ký','select',db.books,1],['year','Năm đăng ký','number',0,1],['status','Trạng thái','select',ST,1],['issued','Ngày ban hành','date',0,1],['arrived',dir==='in'?'Ngày đến':'Ngày gửi','date'],['party',dir==='in'?'Đơn vị gửi':'Nơi nhận','text'],['trich','Trích yếu','area',0,1]],
+ x.id?x:{year:today().slice(0,4),status:ST[0],issued:today(),arrived:today(),book:db.books[dir==='in'?0:1]},v=>{
+  if(live(db.docs).some(d=>d.id!==x.id&&d.so===v.so&&d.year===v.year&&d.book===v.book))return 'Số / ký hiệu đã có trong sổ của năm này.';
+  upsert('docs',x,x.id?v:{...v,dir,files:[]});
+ });
+}
+function taskForm(x){
+ form(x.id?'Sửa công việc':'Giao công việc',[['title','Tên công việc (tự nhập)','text'],['doc','Văn bản liên quan (không bắt buộc)','select',live(db.docs).map(d=>[d.id,docName(d.id)])],['user','Người xử lý','combo',db.users,1],['due','Hạn xử lý','date',0,1],['progress','Tiến độ (%)','number'],['status','Trạng thái','select',ST,1],['result','Kết quả xử lý','area']],
+ {progress:0,status:ST[0],...x},v=>{
+  if(!v.title&&!v.doc)return 'Nhập tên công việc hoặc chọn văn bản liên quan.';
+  const p=Number(v.progress);if(p<0||p>100)return 'Tiến độ phải từ 0 đến 100.';
+  v.progress=v.status===ST[3]?100:p;
+  v.hist=[...(x.hist||[]),today()+': '+v.status+' '+v.progress+'%'];
+  if(!db.users.includes(v.user))db.users.push(v.user);
+  upsert('tasks',x,v);
+ });
+ if(x.hist?.length)$('#dlg').insertAdjacentHTML('beforeend','<small>Lịch sử: '+x.hist.map(esc).join(' | ')+'</small>');
+}
+function dosForm(x){
+ form('Hồ sơ',[['code','Mã hồ sơ','text',0,1],['name','Tên hồ sơ','text',0,1],['docs','Văn bản liên kết (giữ Ctrl để chọn nhiều)','multi',live(db.docs).map(d=>[d.id,docName(d.id)])]],x,v=>upsert('dossiers',x,v));
+}
+function files(id){
+ const d=find('docs',id), box=$('#dlg');
+ box.innerHTML=`<h2>Tệp đính kèm ${esc(d.so)}</h2>${d.files.map((f,i)=>`<p><a href="${String(f.data).startsWith('data:')?esc(f.data):'#'}" download="${esc(f.name)}">${esc(f.name)}</a> ${btn('Gỡ','unfile',i,'c')}</p>`).join('')||'<p>Chưa có tệp.</p>'}<p><input type="file" id="up"> (tối đa 1 MB mỗi tệp)</p>${btn('Đóng','close')}`;
+ box.dataset.doc=id;if(!box.open)box.showModal();
+}
+function download(name,text,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href);
+}
+function softDel(list,id){if(confirm('Xóa bản ghi này? Bạn có thể khôi phục trong Thiết lập.')){find(list,id).del=true;save('Đã xóa');render()}}
+
+/* Đồng bộ Google Sheet. Địa chỉ và mật khẩu chỉ lưu trên máy này */
+async function cloud(app,action,data){
+ let c;try{c=JSON.parse(localStorage.getItem('gs_cfg'))}catch(e){}
+ if(!c){
+  const url=prompt('Dán địa chỉ Web app của Apps Script (kết thúc bằng /exec):')?.trim();if(!url)return;
+  if(!url.startsWith('https://script.google.com/'))return alert('Địa chỉ không đúng.');
+  const key=prompt('Mật khẩu đã đặt trong Apps Script:');if(!key)return;
+  c={url,key};
+ }
+ try{
+  const r=await(await fetch(c.url,{method:'POST',body:JSON.stringify({key:c.key,app,action,data})})).json();
+  if(r.error){if(r.error==='Sai mật khẩu')localStorage.removeItem('gs_cfg');return alert(r.error)}
+  localStorage.setItem('gs_cfg',JSON.stringify(c));
+  return r;
+ }catch(e){alert('Không kết nối được Google. Kiểm tra mạng, địa chỉ và quyền truy cập khi triển khai.');localStorage.removeItem('gs_cfg')}
+}
+const ACT={
+ gsave:async()=>{if(await cloud('vanthu','save',db))alert('Đã lưu lên Google Sheet.')},
+ gload:async()=>{const r=await cloud('vanthu','load');if(r&&confirm('Ghi đè dữ liệu trên máy bằng bản lưu lúc '+r.time+'?')){db=r.data;save('Đã lấy dữ liệu từ Google');render()}},
+ go, close:()=>{$('#dlg').close();render()}, prev:()=>{pg=Math.max(1,pg-1);render()}, next:()=>{pg++;render()},
+ addDoc:()=>docForm({}), editDoc:id=>docForm(find('docs',id)), delDoc:id=>softDel('docs',id),
+ assign:id=>taskForm({doc:id}), addTask:()=>taskForm({}), editTask:id=>taskForm(find('tasks',id)), delTask:id=>softDel('tasks',id),
+ done:id=>{const t=find('tasks',id);t.status=ST[3];t.progress=100;t.hist.push(today()+': Hoàn thành');save();render()},
+ addDos:()=>dosForm({}), editDos:id=>dosForm(find('dossiers',id)), delDos:id=>softDel('dossiers',id),
+ addBook:()=>form('Thêm sổ',[['n','Tên sổ','text',0,1]],{},v=>{if(db.books.includes(v.n))return 'Tên sổ đã tồn tại.';db.books.push(v.n)}),
+ delBook:n=>{if(db.docs.some(d=>d.book===n))return alert('Sổ đang có văn bản nên không xóa được.');if(confirm('Xóa sổ này?')){db.books=db.books.filter(b=>b!==n);save();render()}},
+ files, unfile:i=>{const id=$('#dlg').dataset.doc;if(confirm('Gỡ tệp này?')){find('docs',id).files.splice(i,1);save();files(id)}},
+ users:()=>{db.users=$('#users').value.split('\n').map(s=>s.trim()).filter(Boolean);save()},
+ restore:k=>{const[l,id]=k.split('|');delete find(l,id).del;save('Đã khôi phục');render()},
+ backup:()=>download('sao-luu-'+today()+'.json',JSON.stringify(db),'application/json'),
+ wipe:()=>{if(confirm('Xóa TOÀN BỘ dữ liệu? Không thể hoàn tác.')){db={docs:[],tasks:[],dossiers:[],books:['Sổ văn bản đến','Sổ văn bản đi'],users:db.users};save();render()}},
+ csv:()=>{const q=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';download('van-ban.csv','\ufeff'+[['Loại','Số','Trích yếu','Sổ','Năm','Đơn vị','Ngày','Trạng thái'],...live(db.docs).map(d=>[d.dir==='in'?'Đến':'Đi',d.so,d.trich,d.book,d.year,d.party,vn(d.issued),d.status])].map(r=>r.map(q).join(',')).join('\r\n'),'text/csv')},
+ print:()=>window.print()
+};
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-a]'), s=e.target.closest('[data-s]');
+ if(a)ACT[a.dataset.a](a.dataset.id);
+ else if(s){const i=+s.dataset.s;sort=[i,sort[0]===i?-sort[1]:1];render()}
+});
+document.addEventListener('change',async e=>{
+ const t=e.target;
+ if(t.dataset.f){F[t.dataset.f]=t.value;pg=1;render()}
+ if(t.id==='up'&&t.files[0]){
+  const f=t.files[0],id=$('#dlg').dataset.doc;
+  if(f.size>1048576)return alert('Tệp lớn hơn 1 MB.');
+  const r=new FileReader();
+  r.onload=()=>{const a=find('docs',id).files;a.push({name:f.name,data:r.result});if(!save())a.pop();files(id)};
+  r.readAsDataURL(f);
+ }
+ if(t.id==='imp'&&t.files[0]){
+  try{
+   const x=JSON.parse(await t.files[0].text());
+   if(!['docs','tasks','dossiers','books','users'].every(k=>Array.isArray(x[k])))throw 0;
+   if(confirm('Ghi đè dữ liệu hiện tại bằng file này?')){db=x;save('Đã khôi phục dữ liệu');render()}
+  }catch(err){alert('File sao lưu không hợp lệ.')}
+ }
+});
+function search(){
+ const kw=$('#q').value.trim();
+ const hitOut=live(db.docs).filter(d=>(d.so+' '+d.trich+' '+d.party).toLowerCase().includes(kw.toLowerCase()));
+ go(hitOut.length&&hitOut.every(d=>d.dir==='out')?'out':'in');F.kw=kw;render();
+ $('#foot').textContent=`Tìm thấy ${hitOut.filter(d=>d.dir==='in').length} văn bản đến, ${hitOut.filter(d=>d.dir==='out').length} văn bản đi`;
+}
+$('#find').onclick=search;
+$('#q').onkeydown=e=>{if(e.key==='Enter')search()};
+render();
+</script>
+</body>
+</html>
